@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Fake News Detector</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body {
+            background-color: #f5f7fa;
+            font-family: Arial, sans-serif;
+        }
+        .container {
+            margin-top: 50px;
+            max-width: 900px;
+        }
+        .result-box {
+            margin-top: 20px;
+            padding: 20px;
+            border-radius: 10px;
+            background: #fff;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+        .claim {
+            margin-bottom: 15px;
+        }
+        .score {
+            font-size: 0.9em;
+            color: #555;
+        }
+        .confidenceGauge {
+            width: 150px !important;
+            height: 80px !important;
+        }
+    </style>
+    <script>
+        // Show/hide vectorizer based on model selection
+        function toggleVectorizer() {
+            const model = document.querySelector("select[name='model']").value;
+            const vectorizerDiv = document.getElementById("vectorizerDiv");
+            if (model === "SVM") {
+                vectorizerDiv.style.display = "block";
+            } else {
+                vectorizerDiv.style.display = "none";
+            }
+        }
+    </script>
+</head>
+
+<body>
+<!-- User Guidance Section -->
+<div class="mb-4">
+
+  <!-- Instructions -->
+  <div class="alert alert-info d-flex align-items-start">
+    <div class="me-3">
+      <i class="bi bi-lightbulb-fill fs-3"></i>
+    </div>
+    <div>
+      <h5 class="mb-2">How to Use</h5>
+      <ol class="mb-0">
+        <li>Paste or type a statement/article snippet into the box below.</li>
+        <li>Select the model you want to test with (BERT = advanced, SVM = lighter).</li>
+        <li>Click <strong>Check</strong> to run the analysis.</li>
+      </ol>
+    </div>
+  </div>
+
+  <!-- Explanation of Results -->
+  <div class="alert alert-secondary d-flex align-items-start">
+    <div class="me-3">
+      <i class="bi bi-graph-up-arrow fs-3"></i>
+    </div>
+    <div>
+      <h5 class="mb-2">Interpreting Results</h5>
+      <ul class="mb-0">
+        <li><span class="text-success fw-bold">Real</span>: High confidence the statement is factual.</li>
+        <li><span class="text-danger fw-bold">Fake</span>: High confidence the statement is false or misleading.</li>
+        <li><span class="text-warning fw-bold">Uncertain</span>: Confidence between <strong>35%–65%</strong>. Treat with caution.</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- Warning -->
+  <div class="alert alert-warning d-flex align-items-start">
+    <div class="me-3">
+      <i class="bi bi-exclamation-triangle-fill fs-3"></i>
+    </div>
+    <div>
+      <h5 class="mb-2">⚠️ Important Notice</h5>
+      <p class="mb-0">
+        This detector is for <strong>educational and experimental purposes only</strong>.  
+        It may make mistakes, especially on short or ambiguous statements.  
+        Always verify with reliable sources before believing or sharing content.
+      </p>
+    </div>
+  </div>
+
+</div>
+
+<!-- Bootstrap Icons (needed for the above icons) -->
+<link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
+
+
+
+
+    <div class="container">
+        <h1 class="text-center mb-4">Fake News Detector</h1>
+
+        <!-- Input Form -->
+        <form method="POST" class="card p-4 shadow-sm">
+            <div class="mb-3">
+                <label for="text_input" class="form-label">Enter text</label>
+                <textarea class="form-control" name="text_input" rows="4" placeholder="Paste an article snippet or statement here..."></textarea>
+            </div>
+
+            <div class="mb-3">
+                <label for="model" class="form-label">Choose Model:</label>
+                <select name="model" class="form-select" onchange="toggleVectorizer()">
+                    <option value="BERT">BERT</option>
+                    <option value="SVM">SVM</option>
+                </select>
+            </div>
+
+            <div class="mb-3" id="vectorizerDiv" style="display:none;">
+                <label for="vectorizer" class="form-label">Vectorizer (only for SVM):</label>
+                <select name="vectorizer" class="form-select">
+                    <option value="TFIDF">TFIDF</option>
+                    <option value="COUNT">Count</option>
+                </select>
+            </div>
+
+            <button type="submit" class="btn btn-primary w-100">Check</button>
+        </form>
+
+        <!-- Results Section -->
+        {% if result %}
+        <div class="result-box mt-4">
+            <h3>Result</h3>
+
+            <!-- Prediction with confidence -->
+            <p><strong>Prediction:</strong>
+                <span class="{% if result.prediction == 'Real' %}text-success{% elif result.prediction == 'Fake' %}text-danger{% else %}text-warning{% endif %}">
+                    {{ result.prediction }}
+                </span>
+                ({{ result.confidence }}% confidence)
+            </p>
+
+            <div class="d-flex justify-content-center">
+
+            <!-- Confidence Gauge -->
+            <div class="text-center my-4">
+                <canvas id="confidenceGauge" width="100" height="50"></canvas>
+                <p><strong>Confidence:</strong> {{ result.confidence }}%</p>
+            </div>
+            </div>
+            <!-- Extra Info -->
+            <p><strong>Text:</strong> {{ result.text }}</p>
+            <p><strong>Model:</strong> {{ result.model }}</p>
+            {% if result.model == "SVM" %}
+                <p><strong>Vectorizer:</strong> {{ result.vectorizer }}</p>
+            {% endif %}
+        </div>
+
+        <!-- Fact Checker Section (synchronous server-rendered output) -->
+        <div class="result-box">
+            <h4>Fact Checker Analysis</h4>
+            {% if result and result.fact_checker %}
+                <p><strong>Input:</strong> {{ result.fact_checker.input }}</p>
+
+                <p><strong>Classification:</strong>
+                    <span class="{% if result.fact_checker.Classification == 'True' %}text-success{% elif result.fact_checker.Classification == 'False' %}text-danger{% else %}text-warning{% endif %}">
+                        {{ result.fact_checker.Classification }}
+                    </span>
+                </p>
+
+                {% if result.fact_checker.overall_assessment %}
+                <p><strong>Assessment:</strong> {{ result.fact_checker.overall_assessment }}</p>
+                {% endif %}
+
+                {% if result.fact_checker.disambiguation %}
+                <p><strong>Disambiguation:</strong> {{ result.fact_checker.disambiguation }}</p>
+                {% endif %}
+
+                <h5>Sources:</h5>
+                {% if result.fact_checker.sources %}
+                    <ul>
+                        {% for s in result.fact_checker.sources %}
+                            <li>
+                                {% if s.link %}
+                                    <a href="{{ s.link }}" target="_blank">{{ s.source or s.title or s.link }}</a>
+                                {% else %}
+                                    {{ s.source or s.title or 'Source' }}
+                                {% endif %}
+                                {% if s.summary %}: {{ s.summary }}{% endif %}
+                            </li>
+                        {% endfor %}
+                    </ul>
+                {% else %}
+                    <p>No sources found.</p>
+                {% endif %}
+
+            {% else %}
+                <p>No fact checker results available.</p>
+            {% endif %}
+        </div>
+
+        <!-- Google Results Section -->
+        <div class="result-box">
+            <h4>Related Google Results</h4>
+            {% if links %}
+                <ul>
+                    {% for link in links %}
+                        <li><a href="{{ link }}" target="_blank">{{ link }}</a></li>
+                    {% endfor %}
+                </ul>
+            {% else %}
+                <p>No related results found.</p>
+            {% endif %}
+        </div>
+        {% endif %}
+    </div>
+
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    {% if result %}
+    <script>
+    (function() {
+        // Confidence (numeric)
+        const confidence = Number("{{ result.confidence | float | default(0) }}");
+
+        // Prefer gaugeColor passed from backend; fallback to computed color if missing
+        let gaugeColor = "{{ result.gaugeColor if result.gaugeColor is defined else '' }}";
+        if (!gaugeColor) {
+            if (confidence >= 65) {
+                gaugeColor = "green";
+            } else if (confidence <= 35) {
+                gaugeColor = "red";
+            } else {
+                gaugeColor = "yellow";
+            }
+        }
+
+        const canvas = document.getElementById('confidenceGauge');
+        if (canvas) {
+            const ctx = canvas.getContext('2d');
+            new Chart(ctx, {
+                type: 'doughnut',
+                data: {
+                    datasets: [{
+                        data: [confidence, Math.max(0, 100 - confidence)],
+                        backgroundColor: [gaugeColor, "#eaeaea"],
+                        borderWidth: 0
+                    }]
+                },
+                options: {
+                    rotation: -90,
+                    circumference: 180,
+                    cutout: '70%',
+                    plugins: {
+                        tooltip: { enabled: false },
+                        legend: { display: false }
+                    }
+                }
+            });
+        }
+    })();
+    </script>
+    {% endif %}
+</body>
+</html>
